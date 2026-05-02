@@ -64,8 +64,8 @@ class CorrelationAnalyzer:
         city_col_names = {
             'population': '人口(万)',
             'gdp': 'GDP(亿元)',
-            'built_up_area': '建成区面积(km²)',
-            'population_density': '人口密度(人/km²)'
+            'built_up_area': '建成区面积(平方公里)',
+            'population_density': '人口密度(人/平方公里)'
         }
         
         correlation_results = {}
@@ -94,12 +94,12 @@ class CorrelationAnalyzer:
         plot_df = plot_df.rename(columns={
             'population': '人口(万)',
             'gdp': 'GDP(亿元)',
-            'built_up_area': '建成区面积(km²)',
-            'population_density': '人口密度(人/km²)'
+            'built_up_area': '建成区面积(平方公里)',
+            'population_density': '人口密度(人/平方公里)'
         })
         
         numeric_cols = ['站点数', '线路数', '换乘站数', '网络密度', '换乘站占比',
-                       '人口(万)', 'GDP(亿元)', '建成区面积(km²)', '人口密度(人/km²)']
+                       '人口(万)', 'GDP(亿元)', '建成区面积(平方公里)', '人口密度(人/平方公里)']
         
         corr_matrix = plot_df[numeric_cols].corr()
         
@@ -145,9 +145,9 @@ class CorrelationAnalyzer:
             ('站点数', 'gdp', '站点数 vs GDP(亿元)'),
             ('站点数', 'population', '站点数 vs 人口(万)'),
             ('线路数', 'gdp', '线路数 vs GDP(亿元)'),
-            ('线路数', 'built_up_area', '线路数 vs 建成区面积(km²)'),
+            ('线路数', 'built_up_area', '线路数 vs 建成区面积(平方公里)'),
             ('换乘站数', 'population', '换乘站数 vs 人口(万)'),
-            ('网络密度', 'population_density', '网络密度 vs 人口密度(人/km²)')
+            ('网络密度', 'population_density', '网络密度 vs 人口密度(人/平方公里)')
         ]
         
         colors = ['#e74c3c', '#3498db', '#2ecc71', '#f39c12', '#9b59b6', '#1abc9c']
@@ -191,8 +191,8 @@ class CorrelationAnalyzer:
         city_stats = city_stats.rename(index={
             'population': '人口(万)',
             'gdp': 'GDP(亿元)',
-            'built_up_area': '建成区面积(km²)',
-            'population_density': '人口密度(人/km²)'
+            'built_up_area': '建成区面积(平方公里)',
+            'population_density': '人口密度(人/平方公里)'
         })
         print(city_stats.round(2))
         
@@ -226,11 +226,11 @@ class CorrelationAnalyzer:
         export_df = export_df.rename(columns={
             'population': '人口(万)',
             'gdp': 'GDP(亿元)',
-            'built_up_area': '建成区面积(km²)',
-            'population_density': '人口密度(人/km²)'
+            'built_up_area': '建成区面积(平方公里)',
+            'population_density': '人口密度(人/平方公里)'
         })
         
-        export_df.to_csv(output_path, index=False, encoding='gbk')
+        export_df.to_csv(output_path, index=False, encoding='utf-8-sig')
         print(f"结果已导出至: {output_path}")
         
         return output_path
