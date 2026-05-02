@@ -37,8 +37,8 @@ class SubwayAnalysisApp:
         print("数据初始化完成!")
         
         self.create_menu()
-        self.create_main_frame()
         self.create_status_bar()
+        self.create_main_frame()
         
         self.current_canvas = None
         self.current_fig = None
