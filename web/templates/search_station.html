@@ -1,35 +1,30 @@
 {% extends "base.html" %}
 
-{% block title %}线路查询 - 城市轨道交通系统{% endblock %}
+{% block title %}站点查询 - 城市轨道交通系统{% endblock %}
 
 {% block content %}
 <div class="row mb-4">
     <div class="col">
-        <h2 class="h3 mb-0"><i class="fas fa-route text-primary me-2"></i>线路查询</h2>
-        <p class="text-muted mt-1">按城市和线路查询站点信息</p>
+        <h2 class="h3 mb-0"><i class="fas fa-subway text-success me-2"></i>站点查询</h2>
+        <p class="text-muted mt-1">通过站点名称或城市筛选查询站点信息</p>
     </div>
 </div>
 
 <div class="card shadow-sm mb-4">
     <div class="card-body">
         <form id="searchForm" class="row g-3">
-            <div class="col-md-5">
-                <label for="citySelect" class="form-label">选择城市</label>
-                <select class="form-select" id="citySelect" required>
-                    <option value="">请选择城市</option>
-                    {% for city in cities %}
-                    <option value="{{ city }}">{{ city }}</option>
-                    {% endfor %}
+            <div class="col-md-4">
+                <label for="citySelect" class="form-label">选择城市（可选）</label>
+                <select class="form-select" id="citySelect">
+                    <option value="">全部城市</option>
                 </select>
             </div>
-            <div class="col-md-5">
-                <label for="lineSelect" class="form-label">选择线路</label>
-                <select class="form-select" id="lineSelect" disabled required>
-                    <option value="">请先选择城市</option>
-                </select>
+            <div class="col-md-6">
+                <label for="stationInput" class="form-label">站点名称（支持模糊搜索）</label>
+                <input type="text" class="form-control" id="stationInput" placeholder="请输入站点名称，如：大学、门、路">
             </div>
             <div class="col-md-2 d-flex align-items-end">
-                <button type="submit" class="btn btn-primary w-100" id="searchBtn" disabled>
+                <button type="submit" class="btn btn-success w-100">
                     <i class="fas fa-search me-2"></i>查询
                 </button>
             </div>
@@ -40,7 +35,7 @@
 <div id="resultCard" class="card shadow-sm" style="display: none;">
     <div class="card-header bg-light d-flex justify-content-between align-items-center">
         <h3 class="h6 mb-0">查询结果</h3>
-        <span class="badge bg-primary" id="resultCount">0 个站点</span>
+        <span class="badge bg-success" id="resultCount">0 个站点</span>
     </div>
     <div class="card-body">
         <div id="resultInfo" class="mb-3 p-3 bg-light rounded"></div>
@@ -57,6 +52,9 @@
                 <tbody id="resultBody"></tbody>
             </table>
         </div>
+        <nav>
+            <ul class="pagination justify-content-center" id="pagination"></ul>
+        </nav>
     </div>
 </div>
 
@@ -71,83 +69,143 @@
 {% block extra_js %}
 <script>
 const citySelect = document.getElementById('citySelect');
-const lineSelect = document.getElementById('lineSelect');
-const searchBtn = document.getElementById('searchBtn');
+const stationInput = document.getElementById('stationInput');
 const searchForm = document.getElementById('searchForm');
 const resultCard = document.getElementById('resultCard');
 const noResult = document.getElementById('noResult');
 const resultInfo = document.getElementById('resultInfo');
 const resultBody = document.getElementById('resultBody');
 const resultCount = document.getElementById('resultCount');
+const pagination = document.getElementById('pagination');
 
-citySelect.addEventListener('change', async function() {
-    const city = this.value;
-    lineSelect.innerHTML = '<option value="">加载中...</option>';
-    lineSelect.disabled = true;
-    searchBtn.disabled = true;
+let allResults = [];
+const pageSize = 20;
+let currentPage = 1;
 
-    if (!city) {
-        lineSelect.innerHTML = '<option value="">请先选择城市</option>';
-        return;
-    }
-
+async function loadCities() {
     try {
-        const response = await fetch(`/api/cities/${encodeURIComponent(city)}/lines`);
+        const response = await fetch('/api/cities');
         const data = await response.json();
-        
-        lineSelect.innerHTML = '<option value="">请选择线路</option>';
-        data.lines.forEach(line => {
-            lineSelect.innerHTML += `<option value="${line}">${line}</option>`;
+        citySelect.innerHTML = '<option value="">全部城市</option>';
+        data.cities.forEach(city => {
+            citySelect.innerHTML += `<option value="${city}">${city}</option>`;
         });
-        lineSelect.disabled = false;
     } catch (error) {
-        lineSelect.innerHTML = '<option value="">加载失败</option>';
-        console.error('Failed to load lines:', error);
+        console.error('Failed to load cities:', error);
     }
-});
+}
 
-lineSelect.addEventListener('change', function() {
-    searchBtn.disabled = !this.value;
-});
+function renderPage(page) {
+    currentPage = page;
+    const start = (page - 1) * pageSize;
+    const end = start + pageSize;
+    const pageData = allResults.slice(start, end);
+    
+    resultBody.innerHTML = pageData.map((item, idx) => `
+        <tr>
+            <td class="text-center">${start + idx + 1}</td>
+            <td>${item.city}</td>
+            <td>${item.line}</td>
+            <td>${item.station}</td>
+        </tr>
+    `).join('');
+    
+    const totalPages = Math.ceil(allResults.length / pageSize);
+    if (totalPages > 1) {
+        let paginationHtml = '';
+        
+        paginationHtml += `<li class="page-item ${page === 1 ? 'disabled' : ''}">
+            <a class="page-link" href="#" data-page="${page - 1}">上一页</a>
+        </li>`;
+        
+        const startPage = Math.max(1, page - 2);
+        const endPage = Math.min(totalPages, page + 2);
+        
+        for (let i = startPage; i <= endPage; i++) {
+            paginationHtml += `<li class="page-item ${i === page ? 'active' : ''}">
+                <a class="page-link" href="#" data-page="${i}">${i}</a>
+            </li>`;
+        }
+        
+        paginationHtml += `<li class="page-item ${page === totalPages ? 'disabled' : ''}">
+            <a class="page-link" href="#" data-page="${page + 1}">下一页</a>
+        </li>`;
+        
+        pagination.innerHTML = paginationHtml;
+        
+        pagination.querySelectorAll('.page-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const targetPage = parseInt(link.dataset.page);
+                if (targetPage >= 1 && targetPage <= totalPages) {
+                    renderPage(targetPage);
+                }
+            });
+        });
+    } else {
+        pagination.innerHTML = '';
+    }
+}
 
 searchForm.addEventListener('submit', async function(e) {
     e.preventDefault();
     
     const city = citySelect.value;
-    const line = lineSelect.value;
-
-    if (!city || !line) return;
+    const station = stationInput.value.trim();
 
     resultCard.style.display = 'none';
     noResult.style.display = 'none';
 
+    if (!station && !city) {
+        alert('请输入站点名称或选择城市');
+        return;
+    }
+
     try {
-        const response = await fetch('/api/search/line', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ city, line })
-        });
-        const data = await response.json();
+        let results = [];
+        
+        if (station) {
+            const response = await fetch('/api/search/station', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ station })
+            });
+            const data = await response.json();
+            results = data.results;
+        } else if (city) {
+            const response = await fetch(`/api/cities/${encodeURIComponent(city)}/info`);
+            const data = await response.json();
+            
+            const allStations = [];
+            data.lines.forEach(lineData => {
+                lineData.stations.forEach(stationName => {
+                    allStations.push({
+                        city: city,
+                        line: lineData.line,
+                        station: stationName
+                    });
+                });
+            });
+            results = allStations;
+        }
 
-        if (data.count > 0) {
-            resultInfo.innerHTML = `
-                <div class="row">
-                    <div class="col-md-3"><strong>城市：</strong>${data.city}</div>
-                    <div class="col-md-3"><strong>线路：</strong>${data.line}</div>
-                    <div class="col-md-3"><strong>站点数：</strong>${data.count}</div>
-                </div>
-            `;
+        if (city && station) {
+            results = results.filter(r => r.city === city);
+        }
 
-            resultBody.innerHTML = data.results.map((item, idx) => `
-                <tr>
-                    <td class="text-center">${idx + 1}</td>
-                    <td>${item.city}</td>
-                    <td>${item.line}</td>
-                    <td>${item.station}</td>
-                </tr>
-            `).join('');
+        allResults = results;
 
-            resultCount.textContent = `${data.count} 个站点`;
+        if (results.length > 0) {
+            let infoHtml = '';
+            if (city) infoHtml += `<div class="col-md-3"><strong>城市：</strong>${city}</div>`;
+            if (station) infoHtml += `<div class="col-md-3"><strong>关键词：</strong>${station}</div>`;
+            infoHtml += `<div class="col-md-3"><strong>结果数：</strong>${results.length}</div>`;
+            
+            resultInfo.innerHTML = `<div class="row">${infoHtml}</div>`;
+
+            renderPage(1);
+
+            resultCount.textContent = `${results.length} 个站点`;
             resultCard.style.display = 'block';
         } else {
             noResult.style.display = 'block';
@@ -157,5 +215,7 @@ searchForm.addEventListener('submit', async function(e) {
         console.error('Search failed:', error);
     }
 });
+
+loadCities();
 </script>
 {% endblock %}
