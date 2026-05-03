@@ -1,0 +1,409 @@
+{% extends "base.html" %}
+
+{% block title %}可视化地图 - 城市轨道交通系统{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+#map {
+    height: 600px;
+    width: 100%;
+    border-radius: 8px;
+}
+.leaflet-popup-content-wrapper {
+    border-radius: 8px;
+}
+.legend {
+    background: white;
+    padding: 10px;
+    border-radius: 5px;
+    box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+}
+.legend i {
+    width: 18px;
+    height: 18px;
+    float: left;
+    margin-right: 8px;
+    opacity: 0.7;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2 class="h3 mb-0"><i class="fas fa-map-marked-alt text-info me-2"></i>可视化地图</h2>
+        <p class="text-muted mt-1">交互式地图展示全国各城市轨道交通分布</p>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">地图模式</label>
+                <select class="form-select" id="mapMode">
+                    <option value="china">全国概览</option>
+                    <option value="city">城市详情</option>
+                    <option value="heatmap">密度热力图</option>
+                </select>
+            </div>
+            <div class="col-md-3" id="citySelectWrapper" style="display: none;">
+                <label class="form-label">选择城市</label>
+                <select class="form-select" id="citySelect">
+                    <option value="">请选择城市</option>
+                    {% for city in cities %}
+                    <option value="{{ city }}">{{ city }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button class="btn btn-info me-2" id="refreshBtn">
+                    <i class="fas fa-sync-alt me-2"></i>刷新
+                </button>
+                <button class="btn btn-outline-secondary" id="resetBtn">
+                    <i class="fas fa-expand me-2"></i>重置视图
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body p-3">
+        <div id="map"></div>
+    </div>
+</div>
+
+<div id="stationModal" class="modal fade" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="stationModalTitle">站点详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="stationModalBody"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/heatmap.js@2.0.5/build/heatmap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-heatmap@1.0.0/leaflet-heatmap.js"></script>
+<script>
+let map;
+let currentMode = 'china';
+let markers = [];
+let heatmapLayer = null;
+let cityInfo = null;
+
+const lineColors = [
+    '#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231',
+    '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe',
+    '#008080', '#e6beff', '#9a6324', '#fffac8', '#800000',
+    '#aaffc3', '#808000', '#ffd8b1', '#000075', '#808080'
+];
+
+function initMap() {
+    map = L.map('map').setView([35.0, 105.0], 4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    loadChinaMap();
+}
+
+function clearMap() {
+    markers.forEach(m => map.removeLayer(m));
+    markers = [];
+    if (heatmapLayer) {
+        map.removeLayer(heatmapLayer);
+        heatmapLayer = null;
+    }
+}
+
+function getCityColor(stationCount) {
+    if (stationCount > 200) return '#d73027';
+    if (stationCount > 150) return '#fc8d59';
+    if (stationCount > 100) return '#fee08b';
+    if (stationCount > 50) return '#d9ef8b';
+    return '#91cf60';
+}
+
+async function loadChinaMap() {
+    clearMap();
+    map.setView([35.0, 105.0], 4);
+
+    try {
+        const response = await fetch('/api/map/china');
+        const data = await response.json();
+
+        data.cities.forEach(city => {
+            const color = getCityColor(city.station_count);
+            const marker = L.circleMarker([city.lat, city.lng], {
+                radius: Math.min(Math.max(city.line_count * 2, 8), 25),
+                fillColor: color,
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).addTo(map);
+
+            const popupContent = `
+                <div style="min-width: 200px;">
+                    <h5 class="mb-2"><i class="fas fa-city text-primary me-2"></i>${city.name}</h5>
+                    <p class="mb-1"><strong>线路数：</strong>${city.line_count} 条</p>
+                    <p class="mb-2"><strong>站点数：</strong>${city.station_count} 个</p>
+                    <button class="btn btn-sm btn-primary w-100" onclick="viewCityDetail('${city.name}')">
+                        查看详情
+                    </button>
+                </div>
+            `;
+            marker.bindPopup(popupContent);
+            markers.push(marker);
+        });
+
+        addLegend();
+    } catch (error) {
+        console.error('Failed to load China map:', error);
+    }
+}
+
+async function viewCityDetail(cityName) {
+    document.getElementById('mapMode').value = 'city';
+    document.getElementById('citySelectWrapper').style.display = 'block';
+    document.getElementById('citySelect').value = cityName;
+    currentMode = 'city';
+    await loadCityMap(cityName);
+}
+
+async function loadCityMap(city) {
+    clearMap();
+
+    try {
+        const response = await fetch(`/api/map/city/${encodeURIComponent(city)}`);
+        cityInfo = await response.json();
+
+        map.setView([cityInfo.lat, cityInfo.lng], 11);
+
+        const cityMarker = L.marker([cityInfo.lat, cityInfo.lng], {
+            icon: L.divIcon({
+                className: 'city-center-marker',
+                html: '<i class="fas fa-map-marker-alt text-danger" style="font-size: 24px;"></i>',
+                iconSize: [24, 24],
+                iconAnchor: [12, 24]
+            })
+        }).addTo(map);
+
+        cityMarker.bindPopup(`
+            <div>
+                <h5>${cityInfo.city}</h5>
+                <p>线路：${cityInfo.line_count} 条</p>
+                <p>站点：${cityInfo.station_count} 个</p>
+            </div>
+        `);
+        markers.push(cityMarker);
+
+        cityInfo.lines.forEach((lineData, lineIdx) => {
+            const lineColor = lineColors[lineIdx % lineColors.length];
+            const stations = lineData.stations;
+            const stationCount = stations.length;
+
+            const angleStep = (2 * Math.PI) / stationCount;
+            const baseRadius = 0.02;
+
+            stations.forEach((station, stationIdx) => {
+                const angle = stationIdx * angleStep;
+                const latOffset = Math.cos(angle) * baseRadius * (0.5 + Math.random() * 0.5);
+                const lngOffset = Math.sin(angle) * baseRadius * (0.5 + Math.random() * 0.5);
+
+                const stationLat = cityInfo.lat + latOffset;
+                const stationLng = cityInfo.lng + lngOffset;
+
+                const stationMarker = L.circleMarker([stationLat, stationLng], {
+                    radius: 6,
+                    fillColor: lineColor,
+                    color: '#fff',
+                    weight: 1.5,
+                    opacity: 1,
+                    fillOpacity: 0.9
+                }).addTo(map);
+
+                const popupContent = `
+                    <div style="min-width: 180px;">
+                        <h6 class="mb-2"><i class="fas fa-subway me-2" style="color: ${lineColor};"></i>${station}</h6>
+                        <p class="mb-1"><strong>所属城市：</strong>${cityInfo.city}</p>
+                        <p class="mb-1"><strong>所属线路：</strong><span style="color: ${lineColor};">${lineData.line}</span></p>
+                        <button class="btn btn-sm btn-outline-primary mt-2 w-100" onclick="showStationInfo('${station}', '${lineData.line}', '${cityInfo.city}')">
+                            查看详情
+                        </button>
+                    </div>
+                `;
+                stationMarker.bindPopup(popupContent);
+                markers.push(stationMarker);
+            });
+        });
+
+        addLineLegend(cityInfo.lines);
+    } catch (error) {
+        console.error('Failed to load city map:', error);
+        alert('加载城市地图失败');
+    }
+}
+
+async function loadHeatmap() {
+    clearMap();
+    map.setView([35.0, 105.0], 4);
+
+    try {
+        const response = await fetch('/api/heatmap/density');
+        const data = await response.json();
+
+        const testData = {
+            max: Math.max(...data.data.map(d => d.value)),
+            data: data.data.map(d => ({
+                lat: d.lat,
+                lng: d.lng,
+                value: d.value
+            }))
+        };
+
+        const cfg = {
+            radius: 0.8,
+            maxOpacity: 0.8,
+            scaleRadius: true,
+            useLocalExtrema: false,
+            latField: 'lat',
+            lngField: 'lng',
+            valueField: 'value',
+            gradient: {
+                0.0: 'green',
+                0.5: 'yellow',
+                1.0: 'red'
+            }
+        };
+
+        heatmapLayer = new HeatmapOverlay(cfg);
+        heatmapLayer.setData(testData);
+        map.addLayer(heatmapLayer);
+
+        data.data.forEach(city => {
+            const marker = L.circleMarker([city.lat, city.lng], {
+                radius: 5,
+                fillColor: '#000',
+                color: '#fff',
+                weight: 1,
+                opacity: 1,
+                fillOpacity: 0.6
+            }).addTo(map);
+
+            marker.bindTooltip(`${city.name}: ${city.value} 站`, {
+                permanent: false,
+                direction: 'top'
+            });
+            markers.push(marker);
+        });
+
+    } catch (error) {
+        console.error('Failed to load heatmap:', error);
+    }
+}
+
+function addLegend() {
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function(map) {
+        const div = L.DomUtil.create('div', 'legend');
+        div.innerHTML = `
+            <h6 class="mb-2">站点数量</h6>
+            <div><i style="background: #d73027"></i> 200+ 站</div>
+            <div><i style="background: #fc8d59"></i> 150-200 站</div>
+            <div><i style="background: #fee08b"></i> 100-150 站</div>
+            <div><i style="background: #d9ef8b"></i> 50-100 站</div>
+            <div><i style="background: #91cf60"></i> 0-50 站</div>
+        `;
+        return div;
+    };
+    legend.addTo(map);
+}
+
+function addLineLegend(lines) {
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function(map) {
+        const div = L.DomUtil.create('div', 'legend');
+        let html = '<h6 class="mb-2">线路图例</h6>';
+        lines.forEach((line, idx) => {
+            const color = lineColors[idx % lineColors.length];
+            html += `<div><i style="background: ${color}"></i> ${line.line}</div>`;
+        });
+        div.innerHTML = html;
+        return div;
+    };
+    legend.addTo(map);
+}
+
+function showStationInfo(station, line, city) {
+    document.getElementById('stationModalTitle').textContent = `站点信息 - ${station}`;
+    document.getElementById('stationModalBody').innerHTML = `
+        <div class="table-responsive">
+            <table class="table table-bordered">
+                <tr>
+                    <th style="width: 30%;">站点名称</th>
+                    <td>${station}</td>
+                </tr>
+                <tr>
+                    <th>所属城市</th>
+                    <td>${city}</td>
+                </tr>
+                <tr>
+                    <th>所属线路</th>
+                    <td>${line}</td>
+                </tr>
+            </table>
+        </div>
+        <p class="text-muted small"><i class="fas fa-info-circle me-1"></i>点击地图上的站点可查看更多信息</p>
+    `;
+    new bootstrap.Modal(document.getElementById('stationModal')).show();
+}
+
+document.getElementById('mapMode').addEventListener('change', function() {
+    currentMode = this.value;
+    if (this.value === 'city') {
+        document.getElementById('citySelectWrapper').style.display = 'block';
+    } else {
+        document.getElementById('citySelectWrapper').style.display = 'none';
+        if (this.value === 'china') {
+            loadChinaMap();
+        } else if (this.value === 'heatmap') {
+            loadHeatmap();
+        }
+    }
+});
+
+document.getElementById('citySelect').addEventListener('change', function() {
+    if (this.value && currentMode === 'city') {
+        loadCityMap(this.value);
+    }
+});
+
+document.getElementById('refreshBtn').addEventListener('click', function() {
+    if (currentMode === 'china') {
+        loadChinaMap();
+    } else if (currentMode === 'city' && document.getElementById('citySelect').value) {
+        loadCityMap(document.getElementById('citySelect').value);
+    } else if (currentMode === 'heatmap') {
+        loadHeatmap();
+    }
+});
+
+document.getElementById('resetBtn').addEventListener('click', function() {
+    if (currentMode === 'china' || currentMode === 'heatmap') {
+        map.setView([35.0, 105.0], 4);
+    } else if (cityInfo) {
+        map.setView([cityInfo.lat, cityInfo.lng], 11);
+    }
+});
+
+initMap();
+</script>
+{% endblock %}

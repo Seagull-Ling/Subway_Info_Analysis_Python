@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}站点查询 - 城市轨道交通系统{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2 class="h3 mb-0"><i class="fas fa-subway text-success me-2"></i>站点查询</h2>
+        <p class="text-muted mt-1">通过站点名称或城市筛选查询站点信息</p>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <form id="searchForm" class="row g-3">
+            <div class="col-md-4">
+                <label for="citySelect" class="form-label">选择城市（可选）</label>
+                <select class="form-select" id="citySelect">
+                    <option value="">全部城市</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="stationInput" class="form-label">站点名称（支持模糊搜索）</label>
+                <input type="text" class="form-control" id="stationInput" placeholder="请输入站点名称，如：大学、门、路">
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-success w-100">
+                    <i class="fas fa-search me-2"></i>查询
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="resultCard" class="card shadow-sm" style="display: none;">
+    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <h3 class="h6 mb-0">查询结果</h3>
+        <span class="badge bg-success" id="resultCount">0 个站点</span>
+    </div>
+    <div class="card-body">
+        <div id="resultInfo" class="mb-3 p-3 bg-light rounded"></div>
+        <div class="table-responsive">
+            <table class="table table-striped table-hover" id="resultTable">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 60px;">序号</th>
+                        <th>城市</th>
+                        <th>线路</th>
+                        <th>站点名称</th>
+                    </tr>
+                </thead>
+                <tbody id="resultBody"></tbody>
+            </table>
+        </div>
+        <nav>
+            <ul class="pagination justify-content-center" id="pagination"></ul>
+        </nav>
+    </div>
+</div>
+
+<div id="noResult" class="card shadow-sm" style="display: none;">
+    <div class="card-body text-center py-5">
+        <i class="fas fa-search text-muted" style="font-size: 3rem;"></i>
+        <p class="text-muted mt-3 mb-0">未查询到相关站点</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const citySelect = document.getElementById('citySelect');
+const stationInput = document.getElementById('stationInput');
+const searchForm = document.getElementById('searchForm');
+const resultCard = document.getElementById('resultCard');
+const noResult = document.getElementById('noResult');
+const resultInfo = document.getElementById('resultInfo');
+const resultBody = document.getElementById('resultBody');
+const resultCount = document.getElementById('resultCount');
+const pagination = document.getElementById('pagination');
+
+let allResults = [];
+const pageSize = 20;
+let currentPage = 1;
+
+async function loadCities() {
+    try {
+        const response = await fetch('/api/cities');
+        const data = await response.json();
+        citySelect.innerHTML = '<option value="">全部城市</option>';
+        data.cities.forEach(city => {
+            citySelect.innerHTML += `<option value="${city}">${city}</option>`;
+        });
+    } catch (error) {
+        console.error('Failed to load cities:', error);
+    }
+}
+
+function renderPage(page) {
+    currentPage = page;
+    const start = (page - 1) * pageSize;
+    const end = start + pageSize;
+    const pageData = allResults.slice(start, end);
+    
+    resultBody.innerHTML = pageData.map((item, idx) => `
+        <tr>
+            <td class="text-center">${start + idx + 1}</td>
+            <td>${item.city}</td>
+            <td>${item.line}</td>
+            <td>${item.station}</td>
+        </tr>
+    `).join('');
+    
+    const totalPages = Math.ceil(allResults.length / pageSize);
+    if (totalPages > 1) {
+        let paginationHtml = '';
+        
+        paginationHtml += `<li class="page-item ${page === 1 ? 'disabled' : ''}">
+            <a class="page-link" href="#" data-page="${page - 1}">上一页</a>
+        </li>`;
+        
+        const startPage = Math.max(1, page - 2);
+        const endPage = Math.min(totalPages, page + 2);
+        
+        for (let i = startPage; i <= endPage; i++) {
+            paginationHtml += `<li class="page-item ${i === page ? 'active' : ''}">
+                <a class="page-link" href="#" data-page="${i}">${i}</a>
+            </li>`;
+        }
+        
+        paginationHtml += `<li class="page-item ${page === totalPages ? 'disabled' : ''}">
+            <a class="page-link" href="#" data-page="${page + 1}">下一页</a>
+        </li>`;
+        
+        pagination.innerHTML = paginationHtml;
+        
+        pagination.querySelectorAll('.page-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const targetPage = parseInt(link.dataset.page);
+                if (targetPage >= 1 && targetPage <= totalPages) {
+                    renderPage(targetPage);
+                }
+            });
+        });
+    } else {
+        pagination.innerHTML = '';
+    }
+}
+
+searchForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const city = citySelect.value;
+    const station = stationInput.value.trim();
+
+    resultCard.style.display = 'none';
+    noResult.style.display = 'none';
+
+    if (!station && !city) {
+        alert('请输入站点名称或选择城市');
+        return;
+    }
+
+    try {
+        let results = [];
+        
+        if (station) {
+            const response = await fetch('/api/search/station', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ station })
+            });
+            const data = await response.json();
+            results = data.results;
+        } else if (city) {
+            const response = await fetch(`/api/cities/${encodeURIComponent(city)}/info`);
+            const data = await response.json();
+            
+            const allStations = [];
+            data.lines.forEach(lineData => {
+                lineData.stations.forEach(stationName => {
+                    allStations.push({
+                        city: city,
+                        line: lineData.line,
+                        station: stationName
+                    });
+                });
+            });
+            results = allStations;
+        }
+
+        if (city && station) {
+            results = results.filter(r => r.city === city);
+        }
+
+        allResults = results;
+
+        if (results.length > 0) {
+            let infoHtml = '';
+            if (city) infoHtml += `<div class="col-md-3"><strong>城市：</strong>${city}</div>`;
+            if (station) infoHtml += `<div class="col-md-3"><strong>关键词：</strong>${station}</div>`;
+            infoHtml += `<div class="col-md-3"><strong>结果数：</strong>${results.length}</div>`;
+            
+            resultInfo.innerHTML = `<div class="row">${infoHtml}</div>`;
+
+            renderPage(1);
+
+            resultCount.textContent = `${results.length} 个站点`;
+            resultCard.style.display = 'block';
+        } else {
+            noResult.style.display = 'block';
+        }
+    } catch (error) {
+        alert('查询失败，请稍后重试');
+        console.error('Search failed:', error);
+    }
+});
+
+loadCities();
+</script>
+{% endblock %}

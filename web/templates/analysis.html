@@ -1,0 +1,663 @@
+{% extends "base.html" %}
+
+{% block title %}热门分析 - 城市轨道交通系统{% endblock %}
+
+{% block extra_css %}
+<style>
+.chart-container {
+    text-align: center;
+    padding: 15px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    margin-bottom: 20px;
+}
+.chart-container img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+}
+.chart-loading {
+    padding: 60px 0;
+    text-align: center;
+    color: #999;
+}
+.nav-tabs .nav-link {
+    cursor: pointer;
+}
+.tab-content {
+    background: white;
+    border: 1px solid #dee2e6;
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    padding: 20px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2 class="h3 mb-0"><i class="fas fa-chart-line text-warning me-2"></i>热门分析</h2>
+        <p class="text-muted mt-1">热门线路和站点趋势分析、站点密度热力图</p>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label for="citySelect" class="form-label">选择城市（可选，查看特定城市详情）</label>
+                <select class="form-select" id="citySelect">
+                    <option value="">全部城市</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button class="btn btn-warning me-2 text-white" id="refreshBtn">
+                    <i class="fas fa-sync-alt me-2"></i>刷新数据
+                </button>
+                <button class="btn btn-outline-secondary" id="resetBtn">
+                    <i class="fas fa-redo me-2"></i>重置
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<ul class="nav nav-tabs" id="analysisTabs">
+    <li class="nav-item">
+        <a class="nav-link active" data-tab="trends">
+            <i class="fas fa-trophy me-1"></i>趋势分析
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" data-tab="charts">
+            <i class="fas fa-chart-bar me-1"></i>统计图表
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" data-tab="word">
+            <i class="fas fa-cloud me-1"></i>词云分析
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" data-tab="heatmap">
+            <i class="fas fa-fire me-1"></i>密度热力图
+        </a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div id="trendsTab">
+        <h4 class="mb-4"><i class="fas fa-chart-line text-primary me-2"></i>热门趋势分析</h4>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-city text-primary me-2"></i>线路最多的城市</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="citiesMostLines" class="chart-loading">
+                            <div class="spinner-border text-primary" role="status"></div>
+                            <p class="mt-2">加载中...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-route text-success me-2"></i>站点最多的线路</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="linesMostStations" class="chart-loading">
+                            <div class="spinner-border text-success" role="status"></div>
+                            <p class="mt-2">加载中...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-exchange-alt text-info me-2"></i>换乘站点统计</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="transferStats" class="chart-loading">
+                            <div class="spinner-border text-info" role="status"></div>
+                            <p class="mt-2">加载中...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-light">
+                        <h5 class="mb-0"><i class="fas fa-info-circle text-warning me-2"></i>系统概览</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="systemOverview" class="chart-loading">
+                            <div class="spinner-border text-warning" role="status"></div>
+                            <p class="mt-2">加载中...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="chartsTab" style="display: none;">
+        <h4 class="mb-4"><i class="fas fa-chart-bar text-success me-2"></i>统计图表</h4>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-primary"><i class="fas fa-chart-pie me-1"></i>各城市线路数量分布</h6>
+                    <div id="cityLinesPie" class="chart-loading">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-success"><i class="fas fa-chart-pie me-1"></i>各城市站点数量分布</h6>
+                    <div id="cityStationsPie" class="chart-loading">
+                        <div class="spinner-border text-success" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-info"><i class="fas fa-dot-circle me-1"></i>各城市站点数量散点图</h6>
+                    <div id="cityStationsScatter" class="chart-loading">
+                        <div class="spinner-border text-info" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-warning"><i class="fas fa-sort-amount-desc me-1"></i>各城市最大线路站点数</h6>
+                    <div id="cityMaxLineStations" class="chart-loading">
+                        <div class="spinner-border text-warning" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-primary"><i class="fas fa-sort-amount-desc me-1"></i>站点最多的线路TOP12</h6>
+                    <div id="topLinesStations" class="chart-loading">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-success"><i class="fas fa-exchange-alt me-1"></i>换乘站点分布</h6>
+                    <div id="transferChart" class="chart-loading">
+                        <div class="spinner-border text-success" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-info"><i class="fas fa-university me-1"></i>大学数量与站点数量关系</h6>
+                    <div id="universityVsStations" class="chart-loading">
+                        <div class="spinner-border text-info" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-warning"><i class="fas fa-balance-scale me-1"></i>主要城市同名线路对比</h6>
+                    <div id="lineComparison" class="chart-loading">
+                        <div class="spinner-border text-warning" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-danger"><i class="fas fa-door-closed me-1"></i>含"门"站点的城市分布</h6>
+                    <div id="doorStations" class="chart-loading">
+                        <div class="spinner-border text-danger" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-primary"><i class="fas fa-university me-1"></i>含"大学"站点的城市分布</h6>
+                    <div id="universityStations" class="chart-loading">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="wordTab" style="display: none;">
+        <h4 class="mb-4"><i class="fas fa-cloud text-info me-2"></i>站点词云分析</h4>
+        
+        <div class="row">
+            <div class="col-md-12 mb-4">
+                <div class="chart-container">
+                    <h6 class="mb-3 text-primary"><i class="fas fa-chart-bar me-1"></i>地铁站名常用词和字统计</h6>
+                    <div id="wordAnalysis" class="chart-loading">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-2">加载中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row" id="wordStats" style="display: none;">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-light">
+                        <h6 class="mb-0"><i class="fas fa-font text-primary me-2"></i>高频词TOP10</h6>
+                    </div>
+                    <div class="card-body" id="topWords"></div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-light">
+                        <h6 class="mb-0"><i class="fas fa-font text-success me-2"></i>高频字TOP10</h6>
+                    </div>
+                    <div class="card-body" id="topChars"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="heatmapTab" style="display: none;">
+        <h4 class="mb-4"><i class="fas fa-fire text-danger me-2"></i>站点密度热力图</h4>
+        
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <p class="text-muted mb-3"><i class="fas fa-info-circle me-2"></i>热力图展示全国各城市轨道交通站点密集程度，颜色越深表示站点越密集。</p>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">热力图模式</label>
+                        <select class="form-select" id="heatmapMode">
+                            <option value="national">全国热力图</option>
+                            <option value="city">城市热力图</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3" id="heatmapCityWrapper" style="display: none;">
+                        <label class="form-label">选择城市</label>
+                        <select class="form-select" id="heatmapCitySelect">
+                            <option value="">请选择城市</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card shadow-sm">
+            <div class="card-body p-3">
+                <div id="heatmapChart" class="chart-loading">
+                    <div class="spinner-border text-danger" role="status"></div>
+                    <p class="mt-2">加载中...</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-light">
+                <h5 class="mb-0"><i class="fas fa-table text-info me-2"></i>站点密度排行</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>排名</th>
+                                <th>城市</th>
+                                <th>线路数</th>
+                                <th>站点数</th>
+                                <th>密度等级</th>
+                            </tr>
+                        </thead>
+                        <tbody id="densityTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const citySelect = document.getElementById('citySelect');
+const refreshBtn = document.getElementById('refreshBtn');
+const resetBtn = document.getElementById('resetBtn');
+const heatmapMode = document.getElementById('heatmapMode');
+const heatmapCityWrapper = document.getElementById('heatmapCityWrapper');
+const heatmapCitySelect = document.getElementById('heatmapCitySelect');
+
+async function loadCities() {
+    try {
+        const response = await fetch('/api/cities');
+        const data = await response.json();
+        
+        const options = '<option value="">全部城市</option>' + 
+            data.cities.map(city => `<option value="${city}">${city}</option>`).join('');
+        
+        citySelect.innerHTML = options;
+        if (heatmapCitySelect) {
+            heatmapCitySelect.innerHTML = '<option value="">请选择城市</option>' + 
+                data.cities.map(city => `<option value="${city}">${city}</option>`).join('');
+        }
+    } catch (error) {
+        console.error('Failed to load cities:', error);
+    }
+}
+
+document.querySelectorAll('#analysisTabs .nav-link').forEach(tab => {
+    tab.addEventListener('click', function() {
+        document.querySelectorAll('#analysisTabs .nav-link').forEach(t => t.classList.remove('active'));
+        this.classList.add('active');
+        
+        const target = this.dataset.tab;
+        document.getElementById('trendsTab').style.display = target === 'trends' ? 'block' : 'none';
+        document.getElementById('chartsTab').style.display = target === 'charts' ? 'block' : 'none';
+        document.getElementById('wordTab').style.display = target === 'word' ? 'block' : 'none';
+        document.getElementById('heatmapTab').style.display = target === 'heatmap' ? 'block' : 'none';
+        
+        if (target === 'charts') loadCharts();
+        if (target === 'word') loadWordAnalysis();
+        if (target === 'heatmap') loadHeatmap();
+    });
+});
+
+async function loadTrends() {
+    try {
+        const [trendsRes, transfersRes, statsRes] = await Promise.all([
+            fetch('/api/analysis/trends'),
+            fetch('/api/stats/transfer-stations'),
+            fetch('/api/stats/summary')
+        ]);
+        
+        const trends = await trendsRes.json();
+        const transfers = await transfersRes.json();
+        const stats = await statsRes.json();
+        
+        const citiesHtml = `
+            <table class="table table-sm table-hover">
+                <thead>
+                    <tr><th>排名</th><th>城市</th><th>线路数</th><th>站点数</th></tr>
+                </thead>
+                <tbody>
+                    ${trends.cities_most_lines.slice(0, 10).map((c, i) => `
+                        <tr>
+                            <td><span class="badge bg-primary">${i+1}</span></td>
+                            <td>${c.city}</td>
+                            <td>${c.line} 条</td>
+                            <td>${c.station} 站</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+        document.getElementById('citiesMostLines').innerHTML = citiesHtml;
+        
+        const linesHtml = `
+            <table class="table table-sm table-hover">
+                <thead>
+                    <tr><th>排名</th><th>城市-线路</th><th>站点数</th></tr>
+                </thead>
+                <tbody>
+                    ${trends.lines_most_stations.slice(0, 10).map((l, i) => `
+                        <tr>
+                            <td><span class="badge bg-success">${i+1}</span></td>
+                            <td>${l.city} - ${l.line}</td>
+                            <td>${l.station} 站</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+        document.getElementById('linesMostStations').innerHTML = linesHtml;
+        
+        const transferHtml = `
+            <div class="mb-3 text-center">
+                <span class="h4 text-info">${transfers.total_transfers}</span>
+                <span class="text-muted">个换乘站点</span>
+            </div>
+            <table class="table table-sm">
+                <thead><tr><th>换乘等级</th><th>站点数</th></tr></thead>
+                <tbody>
+                    ${transfers.by_level.map(t => `
+                        <tr><td>${t.transfer_level} 线换乘</td><td>${t.count} 个</td></tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+        document.getElementById('transferStats').innerHTML = transferHtml;
+        
+        const overviewHtml = `
+            <div class="row text-center g-3">
+                <div class="col-6">
+                    <div class="p-2 bg-primary bg-opacity-10 rounded">
+                        <div class="h3 text-primary">${stats.total_cities}</div>
+                        <div class="small text-muted">城市</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 bg-success bg-opacity-10 rounded">
+                        <div class="h3 text-success">${stats.total_lines}</div>
+                        <div class="small text-muted">线路</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 bg-info bg-opacity-10 rounded">
+                        <div class="h3 text-info">${stats.total_stations}</div>
+                        <div class="small text-muted">站点</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 bg-warning bg-opacity-10 rounded">
+                        <div class="h3 text-warning">${transfers.total_transfers}</div>
+                        <div class="small text-muted">换乘站</div>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.getElementById('systemOverview').innerHTML = overviewHtml;
+        
+    } catch (error) {
+        console.error('Failed to load trends:', error);
+    }
+}
+
+async function loadCharts() {
+    const chartEndpoints = [
+        { id: 'cityLinesPie', endpoint: '/api/charts/city-lines-pie' },
+        { id: 'cityStationsPie', endpoint: '/api/charts/city-stations-pie' },
+        { id: 'cityStationsScatter', endpoint: '/api/charts/city-stations-scatter' },
+        { id: 'cityMaxLineStations', endpoint: '/api/charts/city-max-line-stations' },
+        { id: 'topLinesStations', endpoint: '/api/charts/top-lines-stations' },
+        { id: 'transferChart', endpoint: '/api/charts/transfer-stations' },
+        { id: 'universityVsStations', endpoint: '/api/charts/university-vs-stations' },
+        { id: 'lineComparison', endpoint: '/api/charts/line-comparison' },
+        { id: 'doorStations', endpoint: '/api/charts/door-stations' },
+        { id: 'universityStations', endpoint: '/api/charts/university-stations' }
+    ];
+    
+    for (const { id, endpoint } of chartEndpoints) {
+        try {
+            const response = await fetch(endpoint);
+            const data = await response.json();
+            const el = document.getElementById(id);
+            if (el && data.chart) {
+                el.innerHTML = `<img src="data:image/png;base64,${data.chart}" alt="Chart" class="img-fluid">`;
+            }
+        } catch (error) {
+            console.error(`Failed to load chart ${id}:`, error);
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = '<p class="text-danger">加载失败</p>';
+        }
+    }
+}
+
+async function loadWordAnalysis() {
+    try {
+        const response = await fetch('/api/charts/station-word-analysis');
+        const data = await response.json();
+        
+        document.getElementById('wordAnalysis').innerHTML = 
+            `<img src="data:image/png;base64,${data.chart}" alt="Word Analysis" class="img-fluid">`;
+        
+        document.getElementById('wordStats').style.display = 'block';
+        
+        document.getElementById('topWords').innerHTML = `
+            <table class="table table-sm">
+                <thead><tr><th>词</th><th>出现次数</th></tr></thead>
+                <tbody>
+                    ${data.top_words.map(([word, count]) => 
+                        `<tr><td>${word}</td><td><span class="badge bg-primary">${count}</span></td></tr>`
+                    ).join('')}
+                </tbody>
+            </table>
+        `;
+        
+        document.getElementById('topChars').innerHTML = `
+            <table class="table table-sm">
+                <thead><tr><th>字</th><th>出现次数</th></tr></thead>
+                <tbody>
+                    ${data.top_chars.map(([char, count]) => 
+                        `<tr><td>${char}</td><td><span class="badge bg-success">${count}</span></td></tr>`
+                    ).join('')}
+                </tbody>
+            </table>
+        `;
+        
+    } catch (error) {
+        console.error('Failed to load word analysis:', error);
+    }
+}
+
+async function loadHeatmap() {
+    try {
+        const [heatmapRes, cityRes] = await Promise.all([
+            fetch('/api/heatmap/density'),
+            fetch('/api/stats/city-summary')
+        ]);
+        
+        const heatmapData = await heatmapRes.json();
+        const cityData = await cityRes.json();
+        
+        const tableHtml = cityData.data.slice(0, 15).map((city, i) => {
+            let level = '低';
+            let levelClass = 'bg-success';
+            if (city.unique_stations > 150) { level = '极高'; levelClass = 'bg-danger'; }
+            else if (city.unique_stations > 100) { level = '高'; levelClass = 'bg-warning'; }
+            else if (city.unique_stations > 50) { level = '中'; levelClass = 'bg-info'; }
+            
+            return `
+                <tr>
+                    <td><span class="badge bg-primary">${i+1}</span></td>
+                    <td>${city.city}</td>
+                    <td>${city.line_count} 条</td>
+                    <td>${city.unique_stations} 站</td>
+                    <td><span class="badge ${levelClass}">${level}</span></td>
+                </tr>
+            `;
+        }).join('');
+        
+        document.getElementById('densityTable').innerHTML = tableHtml;
+        
+        document.getElementById('heatmapChart').innerHTML = `
+            <div class="text-center p-4">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    热力图数据已加载。请前往<a href="/visualization" class="alert-link">可视化地图</a>页面查看交互式热力图。
+                </div>
+                <div class="mt-3">
+                    <p class="text-muted mb-2">热力图数据概览：</p>
+                    <div class="row justify-content-center">
+                        <div class="col-md-4">
+                            <div class="p-3 bg-danger bg-opacity-10 rounded">
+                                <div class="h3 text-danger">${Math.max(...heatmapData.data.map(d => d.value))}</div>
+                                <div class="small text-muted">最高站点数</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="p-3 bg-success bg-opacity-10 rounded">
+                                <div class="h3 text-success">${heatmapData.data.length}</div>
+                                <div class="small text-muted">城市数量</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+    } catch (error) {
+        console.error('Failed to load heatmap:', error);
+    }
+}
+
+if (heatmapMode) {
+    heatmapMode.addEventListener('change', function() {
+        if (this.value === 'city') {
+            heatmapCityWrapper.style.display = 'block';
+        } else {
+            heatmapCityWrapper.style.display = 'none';
+        }
+    });
+}
+
+refreshBtn.addEventListener('click', function() {
+    loadTrends();
+    const activeTab = document.querySelector('#analysisTabs .nav-link.active');
+    if (activeTab) {
+        const target = activeTab.dataset.tab;
+        if (target === 'charts') loadCharts();
+        if (target === 'word') loadWordAnalysis();
+        if (target === 'heatmap') loadHeatmap();
+    }
+});
+
+resetBtn.addEventListener('click', function() {
+    citySelect.value = '';
+    document.querySelectorAll('#analysisTabs .nav-link')[0].click();
+});
+
+loadCities();
+loadTrends();
+</script>
+{% endblock %}
