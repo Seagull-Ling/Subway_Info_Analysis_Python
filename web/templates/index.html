@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}中国城市轨道交通数据可视化分析系统{% endblock %}
+{% block title %}首页 - 城市轨道交通分析系统{% endblock %}
 
 {% block content %}
-<div class="jumbotron bg-gradient-primary text-white py-5 mb-4">
+<div class="jumbotron bg-gradient-primary text-white py-5 mb-4 rounded-3">
     <div class="container text-center">
         <h1 class="display-4 mb-3">🚇 中国城市轨道交通</h1>
         <h2 class="h3 mb-4">数据可视化分析系统</h2>
@@ -50,7 +50,7 @@
                 </div>
                 <h3 class="card-title h4 mb-3">可视化地图</h3>
                 <p class="card-text text-muted mb-4">交互式地图展示全国各城市轨道交通分布，支持拖拽缩放和城市筛选</p>
-                <a href="/visualization" class="btn btn-info btn-lg">
+                <a href="/visualization" class="btn btn-info btn-lg text-white">
                     <i class="fas fa-map me-2"></i>查看地图
                 </a>
             </div>
@@ -81,25 +81,33 @@
         <div class="row row-cols-2 row-cols-md-4 g-3 text-center">
             <div class="col">
                 <div class="p-3 bg-primary bg-opacity-10 rounded">
-                    <div class="h2 text-primary mb-1" id="stat-cities">-</div>
+                    <div class="h2 text-primary mb-1" id="stat-cities">
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                    </div>
                     <div class="text-muted small">城市数量</div>
                 </div>
             </div>
             <div class="col">
                 <div class="p-3 bg-success bg-opacity-10 rounded">
-                    <div class="h2 text-success mb-1" id="stat-lines">-</div>
+                    <div class="h2 text-success mb-1" id="stat-lines">
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                    </div>
                     <div class="text-muted small">线路数量</div>
                 </div>
             </div>
             <div class="col">
                 <div class="p-3 bg-info bg-opacity-10 rounded">
-                    <div class="h2 text-info mb-1" id="stat-stations">-</div>
+                    <div class="h2 text-info mb-1" id="stat-stations">
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                    </div>
                     <div class="text-muted small">站点数量</div>
                 </div>
             </div>
             <div class="col">
                 <div class="p-3 bg-warning bg-opacity-10 rounded">
-                    <div class="h2 text-warning mb-1" id="stat-transfers">-</div>
+                    <div class="h2 text-warning mb-1" id="stat-transfers">
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                    </div>
                     <div class="text-muted small">换乘站点</div>
                 </div>
             </div>
@@ -137,9 +145,9 @@ async function loadStats() {
         const response = await fetch('/api/stats/summary');
         const data = await response.json();
         
-        document.getElementById('stat-cities').textContent = data.total_cities;
-        document.getElementById('stat-lines').textContent = data.total_lines;
-        document.getElementById('stat-stations').textContent = data.total_stations;
+        document.getElementById('stat-cities').innerHTML = data.total_cities;
+        document.getElementById('stat-lines').innerHTML = data.total_lines;
+        document.getElementById('stat-stations').innerHTML = data.total_stations;
 
         const topCitiesEl = document.getElementById('top-cities');
         topCitiesEl.innerHTML = data.top_cities_by_lines.map((city, idx) => `
@@ -164,14 +172,18 @@ async function loadStats() {
         `).join('');
     } catch (error) {
         console.error('Failed to load stats:', error);
+        document.getElementById('stat-cities').innerHTML = '-';
+        document.getElementById('stat-lines').innerHTML = '-';
+        document.getElementById('stat-stations').innerHTML = '-';
     }
 
     try {
         const transferResponse = await fetch('/api/stats/transfer-stations');
         const transferData = await transferResponse.json();
-        document.getElementById('stat-transfers').textContent = transferData.total_transfers;
+        document.getElementById('stat-transfers').innerHTML = transferData.total_transfers;
     } catch (error) {
         console.error('Failed to load transfer stats:', error);
+        document.getElementById('stat-transfers').innerHTML = '-';
     }
 }
 

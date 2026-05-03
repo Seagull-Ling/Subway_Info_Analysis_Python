@@ -155,9 +155,10 @@ async def get_lines_most_stations(top_n: int = Query(10, ge=1, le=50)):
 async def get_transfer_stations():
     transfers = data.get_transfer_stations()
     transfer_stats = transfers.groupby('line').count().reset_index()
+    transfer_stats = transfer_stats[['line', 'city']]
     transfer_stats.columns = ['transfer_level', 'count']
     return JSONResponse(content={
-        "total_transfers": len(transfers),
+        "total_transfers": int(len(transfers)),
         "by_level": transfer_stats.to_dict('records')
     })
 
